@@ -1,0 +1,17 @@
+# The tokenizer definition and the chat template are hashed, and their bytes are embedded into the
+# binary by `include_bytes!` / `include_str!`. Those bytes feed token ids, token accounting and
+# cache keys, so every node must see byte-identical assets.
+#
+# Without these rules, `core.autocrlf=true` (the Windows default) rewrote the LF line endings stored
+# in the index into CRLF on checkout. A Windows build therefore embedded different bytes than a
+# Linux build: different asset hashes, and — because the chat template is rendered before
+# tokenization — a different token stream for the same conversation. Marking the assets `-text`
+# disables all end-of-line conversion in both directions, so the worktree copy is always exactly
+# what the index (and every other platform) holds.
+glm.json -text
+glm_5_1_chat_template.jinja -text
+
+# Rust sources are normalized to LF in the index; checkout uses the platform default.
+*.rs text eol=lf
+*.toml text eol=lf
+*.md text eol=lf
