@@ -1,6 +1,8 @@
 [package]
 name = "tokenizer"
-authors = ["Engineering <engineering@ambientcrypto.ai"]
+# The closing `>` was missing, which makes the field an unparseable author entry rather than a
+# name/email pair.
+authors = ["Engineering <engineering@ambientcrypto.ai>"]
 version = "0.3.0"
 repository = "https://github.com/ambient-xyz/tokenizer"
 license = "Proprietary"
@@ -8,7 +10,11 @@ homepage = "https://ambient.xyz"
 edition = "2024"
 
 [dependencies]
-async-threadpool = {git = "https://github.com/ambient-xyz/async-threadpool"}
+# Pinned to the revision already recorded in `Cargo.lock`. Without a `rev`, every consumer resolves
+# the default branch HEAD at its own `cargo update` time, so two builds of the same tokenizer release
+# can embed different thread-pool behaviour — and this crate's output feeds token accounting and
+# cache keys, which must be identical across nodes.
+async-threadpool = { git = "https://github.com/ambient-xyz/async-threadpool", rev = "3d7a67e753b7e6d56ed33a5b5532c3ac8b737e9f" }
 minijinja = { version = "2", features = ["builtins"] }
 minijinja-contrib = { version = "2", features = ["pycompat"] }
 serde = { version = "1", features = ["derive"] }
