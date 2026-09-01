@@ -14,6 +14,15 @@ pub const GLM_CHAT_TEMPLATE_FILENAME: &str = "glm_5_1_chat_template.jinja";
 pub const GLM_CHAT_TEMPLATE_SHA256: &str =
     "7e11a0b0081fb7ebb2280f8ac320a2c3816201a792241ee77c9f9bdf26d779cf";
 pub const GLM_MODEL_MAX_LENGTH: usize = 202_752;
+pub const QWEN38_MODEL_ID: &str = "unsloth/Qwen3.8-27B";
+pub const QWEN38_MODEL_REVISION: &str = "3ea932cee0a432ae86e9c7826cbe8aef52323a28";
+pub const QWEN38_TOKENIZER_FILENAME: &str = "qwen3.8.json";
+pub const QWEN38_TOKENIZER_SHA256: &str =
+    "0997f410c57a1f4e53b09e4be8f4a172d90edd9564368fb0847030937229b9f3";
+pub const QWEN38_CHAT_TEMPLATE_FILENAME: &str = "qwen3.8_chat_template.jinja";
+pub const QWEN38_CHAT_TEMPLATE_SHA256: &str =
+    "12827f24b742ea4e80cdc12dbcf9622227056b9f797252a3149263d4f9aaadce";
+pub const QWEN38_MODEL_MAX_LENGTH: usize = 262_144;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -29,6 +38,9 @@ static GLM_TOKENIZER: LazyLock<Tokenizer> =
     LazyLock::new(|| Tokenizer::from_bytes(include_bytes!("../glm.json")).unwrap());
 
 static GLM_CHAT_TEMPLATE: &str = include_str!("../glm_5_1_chat_template.jinja");
+static QWEN38_TOKENIZER: LazyLock<Tokenizer> =
+    LazyLock::new(|| Tokenizer::from_bytes(include_bytes!("../qwen3.8.json")).unwrap());
+static QWEN38_CHAT_TEMPLATE: &str = include_str!("../qwen3.8_chat_template.jinja");
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Serialize)]
 pub struct TokenizerIdentity {
@@ -50,6 +62,18 @@ pub fn glm_tokenizer_identity() -> TokenizerIdentity {
         chat_template_filename: GLM_CHAT_TEMPLATE_FILENAME,
         chat_template_sha256: GLM_CHAT_TEMPLATE_SHA256,
         model_max_length: GLM_MODEL_MAX_LENGTH,
+    }
+}
+
+pub fn qwen38_tokenizer_identity() -> TokenizerIdentity {
+    TokenizerIdentity {
+        model_id: QWEN38_MODEL_ID,
+        model_revision: QWEN38_MODEL_REVISION,
+        tokenizer_filename: QWEN38_TOKENIZER_FILENAME,
+        tokenizer_sha256: QWEN38_TOKENIZER_SHA256,
+        chat_template_filename: QWEN38_CHAT_TEMPLATE_FILENAME,
+        chat_template_sha256: QWEN38_CHAT_TEMPLATE_SHA256,
+        model_max_length: QWEN38_MODEL_MAX_LENGTH,
     }
 }
 
@@ -176,6 +200,29 @@ pub async fn glm_chat_token_ids_with_options(
     .await?
 }
 
+/// Tokenize messages with the Qwen3.8 chat template and return token IDs.
+pub async fn qwen38_chat_token_ids(messages: Vec<ChatMessage>) -> Result<Vec<u32>, Error> {
+    async_threadpool::run(move || {
+        let mut env = Environment::new();
+        env.set_unknown_method_callback(pycompat::unknown_method_callback);
+        env.add_template("chat", QWEN38_CHAT_TEMPLATE)?;
+        let tmpl = env.get_template("chat")?;
+
+        let formatted = tmpl.render(ChatTemplateContext {
+            messages,
+            add_generation_prompt: true,
+            enable_thinking: None,
+            clear_thinking: None,
+        })?;
+
+        Ok(QWEN38_TOKENIZER
+            .encode(formatted, false)?
+            .get_ids()
+            .to_vec())
+    })
+    .await?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -266,5 +313,28 @@ mod tests {
         ];
         let result = glm_chat(messages).await.unwrap();
         assert!(result > 0);
+    }
+
+    #[tokio::test]
+    async fn qwen38_chat_uses_pinned_assets() {
+        let identity = qwen38_tokenizer_identity();
+        assert_eq!(identity.model_id, "unsloth/Qwen3.8-27B");
+        assert_eq!(
+            identity.model_revision,
+            "3ea932cee0a432ae86e9c7826cbe8aef52323a28"
+        );
+
+        let ids = qwen38_chat_token_ids(vec![ChatMessage::user("Hello, world!".to_owned())])
+            .await
+            .unwrap();
+        assert_eq!(
+            ids,
+            vec![
+                248045, 8678, 198, 24342, 286, 4879, 369, 716, 310, 830, 11553, 13, 5044, 1683,
+                15060, 1472, 279, 3274, 11, 9307, 1328, 30800, 11, 2814, 47675, 25605, 11, 321,
+                60445, 55404, 11, 27224, 11, 321, 30246, 303, 279, 1534, 4087, 13, 248046, 198,
+                248045, 846, 198, 9419, 11, 1814, 0, 248046, 198, 248045, 74455, 198, 248068, 198,
+            ]
+        );
     }
 }
